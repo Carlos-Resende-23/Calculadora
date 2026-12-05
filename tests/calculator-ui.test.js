@@ -1,0 +1,144 @@
+const test = require("node:test")
+const assert = require("node:assert/strict")
+const fs = require("node:fs")
+const path = require("node:path")
+const { JSDOM } = require("jsdom")
+
+const projectRoot = path.resolve(__dirname, "..")
+
+function click(dom, selector) {
+  dom.window.document.querySelector(selector).click()
+}
+
+async function createCalculatorDom() {
+  const html = fs.readFileSync(path.join(projectRoot, "index.html"), "utf8")
+  const coreSource = fs.readFileSync(
+    path.join(projectRoot, "calculator-core.js"),
+    "utf8",
+  )
+  const scriptSource = fs.readFileSync(
+    path.join(projectRoot, "script.js"),
+    "utf8",
+  )
+
+  const dom = new JSDOM(html, {
+    runScripts: "outside-only",
+    url: "http://localhost/",
+  })
+
+  dom.window.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      USDBRL: {
+        bid: "5.00",
+        pctChange: "1.25",
+      },
+    }),
+  })
+
+  dom.window.eval(coreSource)
+  dom.window.eval(scriptSource)
+  await new Promise((resolve) => dom.window.setTimeout(resolve, 0))
+
+  return dom
+}
+
+test("realiza uma operação com os botões e salva no histórico", async () => {
+  const dom = await createCalculatorDom()
+
+  click(dom, ".calc-button-row:nth-child(2) .calc-button:nth-child(3)")
+  click(dom, ".calc-button-row:nth-child(4) .calc-button:nth-child(4)")
+  click(dom, ".calc-button-row:nth-child(4) .calc-button:nth-child(2)")
+  click(dom, ".calc-button-row:nth-child(5) .calc-button:nth-child(3)")
+
+  assert.equal(dom.window.document.querySelector(".screen").textContent, "11")
+  assert.match(
+    dom.window.document.querySelector("#history").textContent,
+    /9 \+ 2 = 11/,
+  )
+
+  dom.window.close()
+})
+
+test("restaura o resultado salvo no histórico", async () => {
+  const dom = await createCalculatorDom()
+  dom.window.localStorage.setItem(
+    "calculator-history",
+    JSON.stringify(["12 + 3 = 15"]),
+  )
+
+  dom.window.location.reload
+  dom.window.eval(fs.readFileSync(path.join(projectRoot, "script.js"), "utf8"))
+
+  click(dom, ".history-restore")
+  assert.equal(dom.window.document.querySelector(".screen").textContent, "15")
+
+  dom.window.close()
+})
+
+test("aceita operações pelo teclado e trata divisão por zero", async () => {
+  const dom = await createCalculatorDom()
+  const keyboard = new dom.window.KeyboardEvent("keydown", {
+    key: "8",
+    bubbles: true,
+  })
+  dom.window.document.dispatchEvent(keyboard)
+
+  dom.window.document.dispatchEvent(
+    new dom.window.KeyboardEvent("keydown", { key: "/", bubbles: true }),
+  )
+  dom.window.document.dispatchEvent(
+    new dom.window.KeyboardEvent("keydown", { key: "0", bubbles: true }),
+  )
+  dom.window.document.dispatchEvent(
+    new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+  )
+
+  assert.equal(dom.window.document.querySelector(".screen").textContent, "Erro")
+
+  dom.window.close()
+})
+
+test("salva tema e anotações no localStorage", async () => {
+  const dom = await createCalculatorDom()
+
+  click(dom, "#alternar-tema")
+  assert.equal(dom.window.document.body.dataset.theme, "usa")
+
+  const notes = dom.window.document.querySelector("#notes")
+  notes.value = "Comprar dólar"
+  notes.dispatchEvent(new dom.window.Event("input", { bubbles: true }))
+
+  assert.equal(dom.window.localStorage.getItem("calculator-theme"), "usa")
+  assert.equal(
+    dom.window.localStorage.getItem("calculator-notes"),
+    "Comprar dólar",
+  )
+
+  dom.window.close()
+})
+
+test("exibe uma cotação e converte o visor de reais para dólares", async () => {
+  const dom = await createCalculatorDom()
+  await new Promise((resolve) => dom.window.setTimeout(resolve, 0))
+
+  assert.equal(
+    dom.window.document.querySelector("#valor-cotacao").textContent,
+    "R$ 5,00",
+  )
+
+  const digits = dom.window.document.querySelectorAll(
+    ".calc-button-row:nth-child(2) .calc-button",
+  )
+  digits[0].click()
+
+  await dom.window.document.querySelector("#btn-converter").click()
+  await new Promise((resolve) => dom.window.setTimeout(resolve, 0))
+
+  assert.match(
+    dom.window.document.querySelector("#resultado-conversao").textContent,
+    /\$1\.40/,
+  )
+
+  dom.window.close()
+})

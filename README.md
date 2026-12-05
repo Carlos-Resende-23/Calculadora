@@ -39,8 +39,12 @@ Este projeto é executado no navegador. O arquivo `script.js` acessa recursos do
 
 ## Testes
 
-As regras puras da calculadora podem ser validadas sem abrir o navegador:
+Instale as dependências de desenvolvimento e execute todos os testes:
 
 ```bash
-node --test
+npm install
+npm test
 ```
+
+Os testes cobrem as regras da calculadora e os principais fluxos da interface,
+incluindo teclado, histórico, tema, anotações, cotação e conversão.
