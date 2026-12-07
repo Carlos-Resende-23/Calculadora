@@ -142,3 +142,16 @@ test("exibe uma cotação e converte o visor de reais para dólares", async () =
 
   dom.window.close()
 })
+
+test("realiza soma decimal sem artefatos de ponto flutuante", async () => {
+  const dom = await createCalculatorDom()
+
+  for (const key of ["0", ".", "1", "+", "0", ".", "2", "Enter"]) {
+    dom.window.document.dispatchEvent(
+      new dom.window.KeyboardEvent("keydown", { key, bubbles: true }),
+    )
+  }
+
+  assert.equal(dom.window.document.querySelector(".screen").textContent, "0.3")
+  dom.window.close()
+})

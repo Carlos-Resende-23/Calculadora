@@ -1,6 +1,7 @@
 const HISTORY_STORAGE_KEY = "calculator-history"
 const THEME_STORAGE_KEY = "calculator-theme"
 const NOTES_STORAGE_KEY = "calculator-notes"
+const QUOTE_CACHE_STORAGE_KEY = "calculator-usdbrl-cache"
 const API_URL = "https://economia.awesomeapi.com.br/json/last/USD-BRL"
 const MAX_HISTORY_ENTRIES = 50
 
@@ -492,6 +493,31 @@ function loadTheme() {
   applyTheme(theme)
 }
 
+function getCachedQuote() {
+  try {
+    const cached = JSON.parse(localStorage.getItem(QUOTE_CACHE_STORAGE_KEY))
+    if (
+      cached &&
+      Number.isFinite(Number.parseFloat(cached.bid)) &&
+      Number.parseFloat(cached.bid) > 0
+    ) {
+      return cached
+    }
+  } catch {
+    return null
+  }
+
+  return null
+}
+
+function saveCachedQuote(quote) {
+  try {
+    localStorage.setItem(QUOTE_CACHE_STORAGE_KEY, JSON.stringify(quote))
+  } catch {
+    console.warn("Não foi possível salvar a cotação no navegador.")
+  }
+}
+
 async function buscarDadosCotacao({ atualizar = false } = {}) {
   if (!atualizar && dadosCotacaoAtual) {
     return dadosCotacaoAtual
@@ -502,13 +528,25 @@ async function buscarDadosCotacao({ atualizar = false } = {}) {
   }
 
   const solicitacao = (async () => {
-    const resposta = await fetch(API_URL, { cache: "no-store" })
+    let dados
 
-    if (!resposta.ok) {
-      throw new Error("Falha ao consultar a cotação.")
+    try {
+      const resposta = await fetch(API_URL, { cache: "no-store" })
+
+      if (!resposta.ok) {
+        throw new Error("Falha ao consultar a cotação.")
+      }
+
+      dados = await resposta.json()
+    } catch (erro) {
+      const cachedQuote = getCachedQuote()
+      if (cachedQuote) {
+        dados = { USDBRL: cachedQuote }
+      } else {
+        throw erro
+      }
     }
 
-    const dados = await resposta.json()
     const quote = dados?.USDBRL
     const cotacao = Number.parseFloat(quote?.bid)
 
@@ -518,6 +556,7 @@ async function buscarDadosCotacao({ atualizar = false } = {}) {
 
     dadosCotacaoAtual = quote
     cotacaoAtualizadaEm = new Date()
+    saveCachedQuote(quote)
     return quote
   })()
 
@@ -549,6 +588,10 @@ async function atualizarCotacaoNaTela() {
     !atualizacaoCotacaoElement
   ) {
     return
+  }
+
+  if (atualizarCotacaoButton) {
+    atualizarCotacaoButton.disabled = true
   }
 
   cotacaoElement.classList.add("is-loading")
@@ -602,6 +645,10 @@ async function atualizarCotacaoNaTela() {
     }
     cotacaoElement.classList.remove("is-loading")
     cotacaoElement.classList.add("has-error")
+  } finally {
+    if (atualizarCotacaoButton) {
+      atualizarCotacaoButton.disabled = false
+    }
   }
 }
 

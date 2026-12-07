@@ -38,3 +38,11 @@ test("converte zero negativo em zero", () => {
 test("retorna Erro para valor não finito", () => {
   assert.equal(formatResult(Infinity), "Erro")
 })
+
+test("evita artefatos decimais em soma", () => {
+  assert.equal(calculate(0.1, 0.2, "+"), 0.3)
+})
+
+test("evita artefatos decimais em subtração", () => {
+  assert.equal(calculate(1, 0.58, "−"), 0.42)
+})

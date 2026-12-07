@@ -171,6 +171,12 @@ button:focus-visible {
   transform: rotate(35deg);
 }
 
+.cotacao-refresh:disabled {
+  cursor: wait;
+  opacity: 0.65;
+  transform: none;
+}
+
 .theme-toggle {
   align-items: center;
   background: rgba(255, 255, 255, 0.8);
