@@ -29,6 +29,7 @@ const calculatorState = {
 let dadosCotacaoAtual = null
 let cotacaoAtualizadaEm = null
 let requisicaoCotacao = null
+let cotacaoEstaEmCache = false
 
 function updateScreen() {
   if (!screen) return
@@ -496,12 +497,27 @@ function loadTheme() {
 function getCachedQuote() {
   try {
     const cached = JSON.parse(localStorage.getItem(QUOTE_CACHE_STORAGE_KEY))
+
+    if (cached?.quote) {
+      const quote = cached.quote
+      const cachedAt = Number.isNaN(Date.parse(cached.cachedAt))
+        ? null
+        : new Date(cached.cachedAt)
+
+      if (
+        Number.isFinite(Number.parseFloat(quote.bid)) &&
+        Number.parseFloat(quote.bid) > 0
+      ) {
+        return { quote, cachedAt }
+      }
+    }
+
     if (
       cached &&
       Number.isFinite(Number.parseFloat(cached.bid)) &&
       Number.parseFloat(cached.bid) > 0
     ) {
-      return cached
+      return { quote: cached, cachedAt: null }
     }
   } catch {
     return null
@@ -512,7 +528,13 @@ function getCachedQuote() {
 
 function saveCachedQuote(quote) {
   try {
-    localStorage.setItem(QUOTE_CACHE_STORAGE_KEY, JSON.stringify(quote))
+    localStorage.setItem(
+      QUOTE_CACHE_STORAGE_KEY,
+      JSON.stringify({
+        quote,
+        cachedAt: new Date().toISOString(),
+      }),
+    )
   } catch {
     console.warn("Não foi possível salvar a cotação no navegador.")
   }
@@ -529,6 +551,7 @@ async function buscarDadosCotacao({ atualizar = false } = {}) {
 
   const solicitacao = (async () => {
     let dados
+    cotacaoEstaEmCache = false
 
     try {
       const resposta = await fetch(API_URL, { cache: "no-store" })
@@ -541,7 +564,9 @@ async function buscarDadosCotacao({ atualizar = false } = {}) {
     } catch (erro) {
       const cachedQuote = getCachedQuote()
       if (cachedQuote) {
-        dados = { USDBRL: cachedQuote }
+        dados = { USDBRL: cachedQuote.quote }
+        cotacaoAtualizadaEm = cachedQuote.cachedAt
+        cotacaoEstaEmCache = true
       } else {
         throw erro
       }
@@ -555,8 +580,10 @@ async function buscarDadosCotacao({ atualizar = false } = {}) {
     }
 
     dadosCotacaoAtual = quote
-    cotacaoAtualizadaEm = new Date()
-    saveCachedQuote(quote)
+    if (!cotacaoEstaEmCache) {
+      cotacaoAtualizadaEm = new Date()
+      saveCachedQuote(quote)
+    }
     return quote
   })()
 
@@ -628,6 +655,14 @@ async function atualizarCotacaoNaTela() {
       "pt-BR",
       { hour: "2-digit", minute: "2-digit" },
     )}`
+    if (cotacaoEstaEmCache) {
+      atualizacaoCotacaoElement.textContent = cotacaoAtualizadaEm
+        ? `Cotação em cache • atualizada às ${cotacaoAtualizadaEm.toLocaleTimeString(
+            "pt-BR",
+            { hour: "2-digit", minute: "2-digit" },
+          )}`
+        : "Cotação em cache • atualização anterior indisponível"
+    }
     cotacaoElement.classList.remove("is-loading", "has-error")
   } catch (erro) {
     console.error("❌ Erro ao atualizar cotação:", erro)

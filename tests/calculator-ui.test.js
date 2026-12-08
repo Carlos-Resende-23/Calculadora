@@ -10,7 +10,10 @@ function click(dom, selector) {
   dom.window.document.querySelector(selector).click()
 }
 
-async function createCalculatorDom() {
+async function createCalculatorDom({
+  fetchImpl,
+  cachedQuote,
+} = {}) {
   const html = fs.readFileSync(path.join(projectRoot, "index.html"), "utf8")
   const coreSource = fs.readFileSync(
     path.join(projectRoot, "calculator-core.js"),
@@ -26,15 +29,24 @@ async function createCalculatorDom() {
     url: "http://localhost/",
   })
 
-  dom.window.fetch = async () => ({
-    ok: true,
-    json: async () => ({
-      USDBRL: {
-        bid: "5.00",
-        pctChange: "1.25",
-      },
-    }),
-  })
+  if (cachedQuote) {
+    dom.window.localStorage.setItem(
+      "calculator-usdbrl-cache",
+      JSON.stringify(cachedQuote),
+    )
+  }
+
+  dom.window.fetch =
+    fetchImpl ||
+    (async () => ({
+      ok: true,
+      json: async () => ({
+        USDBRL: {
+          bid: "5.00",
+          pctChange: "1.25",
+        },
+      }),
+    }))
 
   dom.window.eval(coreSource)
   dom.window.eval(scriptSource)
@@ -153,5 +165,33 @@ test("realiza soma decimal sem artefatos de ponto flutuante", async () => {
   }
 
   assert.equal(dom.window.document.querySelector(".screen").textContent, "0.3")
+  dom.window.close()
+})
+
+test("identifica cotação carregada do cache quando a API falha", async () => {
+  const dom = await createCalculatorDom({
+    fetchImpl: async () => {
+      throw new Error("API indisponível")
+    },
+    cachedQuote: {
+      quote: {
+        bid: "4.75",
+        pctChange: "0.80",
+      },
+      cachedAt: "2026-12-08T19:00:00.000Z",
+    },
+  })
+
+  await new Promise((resolve) => dom.window.setTimeout(resolve, 10))
+
+  assert.equal(
+    dom.window.document.querySelector("#valor-cotacao").textContent,
+    "R$ 4,75",
+  )
+  assert.match(
+    dom.window.document.querySelector("#atualizacao-cotacao").textContent,
+    /Cotação em cache/,
+  )
+
   dom.window.close()
 })
