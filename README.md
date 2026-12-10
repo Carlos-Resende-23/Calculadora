@@ -42,9 +42,12 @@ Este projeto é executado no navegador. O arquivo `script.js` acessa recursos do
 Instale as dependências de desenvolvimento e execute todos os testes:
 
 ```bash
-npm install
+npm ci
 npm test
 ```
 
 Os testes cobrem as regras da calculadora e os principais fluxos da interface,
 incluindo teclado, histórico, tema, anotações, cotação e conversão.
+
+O workflow do GitHub Actions executa a mesma instalação e os testes automaticamente
+em cada push e pull request.
