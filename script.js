@@ -24,6 +24,7 @@ const calculatorState = {
   firstOperand: null,
   operator: null,
   waitingForNextValue: false,
+  percentageInput: null,
 }
 
 let dadosCotacaoAtual = null
@@ -46,6 +47,7 @@ function setErrorState() {
   calculatorState.firstOperand = null
   calculatorState.operator = null
   calculatorState.waitingForNextValue = true
+  calculatorState.percentageInput = null
   updateScreen()
 }
 
@@ -54,6 +56,7 @@ function resetCalculator() {
   calculatorState.firstOperand = null
   calculatorState.operator = null
   calculatorState.waitingForNextValue = false
+  calculatorState.percentageInput = null
   updateScreen()
 }
 
@@ -62,6 +65,8 @@ function formatResult(value) {
 }
 
 function applyNumber(value) {
+  calculatorState.percentageInput = null
+
   if (calculatorState.displayValue === "Erro") {
     calculatorState.displayValue = "0"
     calculatorState.firstOperand = null
@@ -107,6 +112,7 @@ function handleOperator(nextOperator) {
 
   if (calculatorState.operator && calculatorState.waitingForNextValue) {
     calculatorState.operator = nextOperator
+    calculatorState.percentageInput = null
     return
   }
 
@@ -131,6 +137,7 @@ function handleOperator(nextOperator) {
 
   calculatorState.operator = nextOperator
   calculatorState.waitingForNextValue = true
+  calculatorState.percentageInput = null
   updateScreen()
 }
 
@@ -159,15 +166,61 @@ function evaluateExpression() {
       calculatorState.operator,
     )
     const formattedResult = formatResult(result)
+    const expression =
+      calculatorState.percentageInput === null
+        ? `${calculatorState.firstOperand} ${calculatorState.operator} ${currentValue} = ${formattedResult}`
+        : `${calculatorState.firstOperand} ${calculatorState.operator} ${calculatorState.percentageInput}% = ${formattedResult}`
 
-    addHistoryEntry(
-      `${calculatorState.firstOperand} ${calculatorState.operator} ${currentValue} = ${formattedResult}`,
-    )
+    addHistoryEntry(expression)
 
     calculatorState.displayValue = formattedResult
     calculatorState.firstOperand = null
     calculatorState.operator = null
     calculatorState.waitingForNextValue = true
+    calculatorState.percentageInput = null
+    updateScreen()
+  } catch (error) {
+    setErrorState()
+    console.error(error)
+  }
+}
+
+function handlePercent() {
+  if (
+    calculatorState.displayValue === "Erro" ||
+    calculatorState.percentageInput !== null
+  ) {
+    return
+  }
+
+  const currentValue = Number.parseFloat(calculatorState.displayValue)
+
+  if (!Number.isFinite(currentValue)) {
+    return
+  }
+
+  if (calculatorState.operator && calculatorState.waitingForNextValue) {
+    return
+  }
+
+  try {
+    let percentageValue
+
+    if (calculatorState.operator && calculatorState.firstOperand !== null) {
+      percentageValue =
+        calculatorState.operator === "+" || calculatorState.operator === "−"
+          ? calculate(
+              calculate(calculatorState.firstOperand, currentValue, "×"),
+              100,
+              "÷",
+            )
+          : calculate(currentValue, 100, "÷")
+      calculatorState.percentageInput = currentValue
+    } else {
+      percentageValue = calculate(currentValue, 100, "÷")
+    }
+
+    calculatorState.displayValue = formatResult(percentageValue)
     updateScreen()
   } catch (error) {
     setErrorState()
@@ -184,6 +237,8 @@ function applyBackspace() {
   if (calculatorState.waitingForNextValue) {
     return
   }
+
+  calculatorState.percentageInput = null
 
   if (calculatorState.displayValue.length <= 1) {
     calculatorState.displayValue = "0"
@@ -211,6 +266,9 @@ function handleCalculatorAction(value) {
       break
     case "←":
       applyBackspace()
+      break
+    case "%":
+      handlePercent()
       break
     case "+":
     case "−":
@@ -426,6 +484,12 @@ function bindCalculatorEvents() {
     if (key === "." || key === ",") {
       event.preventDefault()
       applyNumber(".")
+      return
+    }
+
+    if (key === "%") {
+      event.preventDefault()
+      handlePercent()
       return
     }
 

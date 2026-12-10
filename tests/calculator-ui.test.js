@@ -10,6 +10,15 @@ function click(dom, selector) {
   dom.window.document.querySelector(selector).click()
 }
 
+function clickCalculatorButton(dom, value) {
+  const button = Array.from(
+    dom.window.document.querySelectorAll(".calc-buttons .calc-button"),
+  ).find((candidate) => candidate.textContent.trim() === value)
+
+  assert.ok(button, `Botão ${value} não encontrado`)
+  button.click()
+}
+
 async function createCalculatorDom({
   fetchImpl,
   cachedQuote,
@@ -165,6 +174,60 @@ test("realiza soma decimal sem artefatos de ponto flutuante", async () => {
   }
 
   assert.equal(dom.window.document.querySelector(".screen").textContent, "0.3")
+  dom.window.close()
+})
+
+test("calcula porcentagens de acordo com a operação selecionada", async () => {
+  const dom = await createCalculatorDom()
+  const cases = [
+    { operator: "+", expected: "220" },
+    { operator: "−", expected: "180" },
+    { operator: "×", expected: "20" },
+    { operator: "÷", expected: "2000" },
+  ]
+
+  for (const { operator, expected } of cases) {
+    clickCalculatorButton(dom, "C")
+    for (const value of ["2", "0", "0", operator, "1", "0"]) {
+      clickCalculatorButton(dom, value)
+    }
+
+    clickCalculatorButton(dom, "%")
+    clickCalculatorButton(dom, "=")
+
+    assert.equal(dom.window.document.querySelector(".screen").textContent, expected)
+  }
+
+  assert.match(
+    dom.window.document.querySelector("#history").textContent,
+    /200 \+ 10% = 220/,
+  )
+
+  dom.window.close()
+})
+
+test("converte porcentagem sem operação para fração decimal", async () => {
+  const dom = await createCalculatorDom()
+
+  for (const value of ["5", "0"]) {
+    clickCalculatorButton(dom, value)
+  }
+  clickCalculatorButton(dom, "%")
+
+  assert.equal(dom.window.document.querySelector(".screen").textContent, "0.5")
+  dom.window.close()
+})
+
+test("calcula porcentagem contextual pelo teclado", async () => {
+  const dom = await createCalculatorDom()
+
+  for (const key of ["2", "0", "0", "+", "1", "0", "%", "Enter"]) {
+    dom.window.document.dispatchEvent(
+      new dom.window.KeyboardEvent("keydown", { key, bubbles: true }),
+    )
+  }
+
+  assert.equal(dom.window.document.querySelector(".screen").textContent, "220")
   dom.window.close()
 })
 

@@ -5,6 +5,7 @@ Uma calculadora feita com HTML, CSS e JavaScript, com histórico de operações 
 ## Funcionalidades
 
 - Operações de soma, subtração, multiplicação e divisão
+- Cálculo de porcentagens em relação à operação (por exemplo, `200 + 10% = 220`)
 - Entrada por botões ou pelo teclado
 - Histórico de cálculos salvo no navegador: selecione uma operação para restaurar o resultado no visor ou limpe o histórico
 - Anotações ao lado da cotação, salvas automaticamente no navegador e removidas pelo botão "Limpar"
