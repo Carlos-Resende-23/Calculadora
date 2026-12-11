@@ -12,6 +12,7 @@ Uma calculadora feita com HTML, CSS e JavaScript, com histórico de operações 
 - Cotação atual do dólar em reais e conversão de BRL para USD, com resultado exibido na página
 - Temas com cores do Brasil e dos Estados Unidos, com preferência salva no navegador
 - Validação e tratamento de erros para operações inválidas, divisão por zero e falhas na consulta de cotação
+- Instalável como aplicativo e disponível offline após o primeiro acesso
 
 ## Melhorias de estabilidade
 

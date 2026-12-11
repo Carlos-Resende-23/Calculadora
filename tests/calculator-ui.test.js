@@ -6,6 +6,22 @@ const { JSDOM } = require("jsdom")
 
 const projectRoot = path.resolve(__dirname, "..")
 
+test("inclui arquivos e metadados de PWA", () => {
+  const html = fs.readFileSync(path.join(projectRoot, "index.html"), "utf8")
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(projectRoot, "manifest.json"), "utf8"),
+  )
+  const serviceWorker = fs.readFileSync(
+    path.join(projectRoot, "service-worker.js"),
+    "utf8",
+  )
+
+  assert.match(html, /rel="manifest" href="manifest\.json"/)
+  assert.equal(manifest.display, "standalone")
+  assert.ok(manifest.icons.length >= 2)
+  assert.match(serviceWorker, /addAll\(APP_SHELL\)/)
+})
+
 function click(dom, selector) {
   dom.window.document.querySelector(selector).click()
 }

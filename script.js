@@ -808,6 +808,18 @@ function init() {
 
   atualizarCotacaoNaTela()
   setInterval(atualizarCotacaoNaTela, 300000)
+  registrarServiceWorker()
+}
+
+function registrarServiceWorker() {
+  if (
+    "serviceWorker" in navigator &&
+    (location.protocol === "https:" || location.hostname === "localhost")
+  ) {
+    navigator.serviceWorker.register("./service-worker.js").catch((erro) => {
+      console.warn("Não foi possível ativar o modo offline.", erro)
+    })
+  }
 }
 
 init()
