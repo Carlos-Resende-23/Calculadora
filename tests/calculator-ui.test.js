@@ -193,6 +193,40 @@ test("realiza soma decimal sem artefatos de ponto flutuante", async () => {
   dom.window.close()
 })
 
+test("repete a última operação ao pressionar igual novamente", async () => {
+  const dom = await createCalculatorDom()
+
+  for (const key of ["1", "2", "+", "3", "Enter", "Enter", "Enter"]) {
+    dom.window.document.dispatchEvent(
+      new dom.window.KeyboardEvent("keydown", { key, bubbles: true }),
+    )
+  }
+
+  assert.equal(dom.window.document.querySelector(".screen").textContent, "21")
+  assert.match(
+    dom.window.document.querySelector("#history").textContent,
+    /15 \+ 3 = 18/,
+  )
+  dom.window.close()
+})
+
+test("nova entrada limpa a operação repetida", async () => {
+  const dom = await createCalculatorDom()
+
+  for (const key of ["1", "2", "+", "3", "Enter", "5"]) {
+    dom.window.document.dispatchEvent(
+      new dom.window.KeyboardEvent("keydown", { key, bubbles: true }),
+    )
+  }
+
+  dom.window.document.dispatchEvent(
+    new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+  )
+
+  assert.equal(dom.window.document.querySelector(".screen").textContent, "5")
+  dom.window.close()
+})
+
 test("calcula porcentagens de acordo com a operação selecionada", async () => {
   const dom = await createCalculatorDom()
   const cases = [

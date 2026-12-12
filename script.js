@@ -23,6 +23,8 @@ const calculatorState = {
   displayValue: "0",
   firstOperand: null,
   operator: null,
+  repeatOperator: null,
+  repeatOperand: null,
   waitingForNextValue: false,
   percentageInput: null,
 }
@@ -46,6 +48,8 @@ function setErrorState() {
   calculatorState.displayValue = "Erro"
   calculatorState.firstOperand = null
   calculatorState.operator = null
+  calculatorState.repeatOperator = null
+  calculatorState.repeatOperand = null
   calculatorState.waitingForNextValue = true
   calculatorState.percentageInput = null
   updateScreen()
@@ -55,6 +59,8 @@ function resetCalculator() {
   calculatorState.displayValue = "0"
   calculatorState.firstOperand = null
   calculatorState.operator = null
+  calculatorState.repeatOperator = null
+  calculatorState.repeatOperand = null
   calculatorState.waitingForNextValue = false
   calculatorState.percentageInput = null
   updateScreen()
@@ -66,6 +72,8 @@ function formatResult(value) {
 
 function applyNumber(value) {
   calculatorState.percentageInput = null
+  calculatorState.repeatOperator = null
+  calculatorState.repeatOperand = null
 
   if (calculatorState.displayValue === "Erro") {
     calculatorState.displayValue = "0"
@@ -104,6 +112,8 @@ function handleOperator(nextOperator) {
     return
   }
 
+  calculatorState.repeatOperator = null
+  calculatorState.repeatOperand = null
   const currentValue = Number.parseFloat(calculatorState.displayValue)
 
   if (!Number.isFinite(currentValue)) {
@@ -150,28 +160,47 @@ function evaluateExpression() {
     return
   }
 
-  if (
+  const isRepeating =
+    calculatorState.operator === null &&
+    calculatorState.firstOperand === null &&
+    calculatorState.repeatOperator !== null &&
+    calculatorState.repeatOperand !== null
+
+  if (!isRepeating && (
     calculatorState.operator === null ||
-    calculatorState.firstOperand === null ||
-    !Number.isFinite(Number.parseFloat(calculatorState.displayValue))
-  ) {
+    calculatorState.firstOperand === null
+  )) {
     return
   }
 
   try {
     const currentValue = Number.parseFloat(calculatorState.displayValue)
-    const result = calculate(
-      calculatorState.firstOperand,
-      currentValue,
-      calculatorState.operator,
-    )
+    const operator = isRepeating
+      ? calculatorState.repeatOperator
+      : calculatorState.operator
+    const rightValue = isRepeating
+      ? calculatorState.repeatOperand
+      : currentValue
+    const leftValue = isRepeating
+      ? currentValue
+      : calculatorState.firstOperand
+    const result = calculate(leftValue, rightValue, operator)
     const formattedResult = formatResult(result)
-    const expression =
-      calculatorState.percentageInput === null
-        ? `${calculatorState.firstOperand} ${calculatorState.operator} ${currentValue} = ${formattedResult}`
-        : `${calculatorState.firstOperand} ${calculatorState.operator} ${calculatorState.percentageInput}% = ${formattedResult}`
+    const expression = isRepeating
+      ? `${currentValue} ${operator} ${rightValue} = ${formattedResult}`
+      : calculatorState.percentageInput === null
+        ? `${calculatorState.firstOperand} ${operator} ${rightValue} = ${formattedResult}`
+        : `${calculatorState.firstOperand} ${operator} ${calculatorState.percentageInput}% = ${formattedResult}`
 
     addHistoryEntry(expression)
+
+    if (!isRepeating) {
+      calculatorState.repeatOperator = operator
+      calculatorState.repeatOperand =
+        calculatorState.percentageInput === null
+          ? rightValue
+          : Number.parseFloat(calculatorState.displayValue)
+    }
 
     calculatorState.displayValue = formattedResult
     calculatorState.firstOperand = null
@@ -377,6 +406,8 @@ function restoreHistoryResult(expression) {
   calculatorState.displayValue = result
   calculatorState.firstOperand = null
   calculatorState.operator = null
+  calculatorState.repeatOperator = null
+  calculatorState.repeatOperand = null
   calculatorState.waitingForNextValue = true
   updateScreen()
 }
