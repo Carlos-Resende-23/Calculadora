@@ -20,6 +20,11 @@ test("inclui arquivos e metadados de PWA", () => {
   assert.equal(manifest.display, "standalone")
   assert.ok(manifest.icons.length >= 2)
   assert.match(serviceWorker, /addAll\(APP_SHELL\)/)
+  assert.match(serviceWorker, /const CACHE_NAME = "calculadora-v2"/)
+  assert.match(
+    serviceWorker,
+    /fetch\(request\)[\s\S]*\.catch\(\(\) => caches\.match\(request\)\)/,
+  )
 })
 
 function click(dom, selector) {
