@@ -43,6 +43,7 @@ function clickCalculatorButton(dom, value) {
 async function createCalculatorDom({
   fetchImpl,
   cachedQuote,
+  accelerateQuoteTimeout = false,
 } = {}) {
   const html = fs.readFileSync(path.join(projectRoot, "index.html"), "utf8")
   const coreSource = fs.readFileSync(
@@ -64,6 +65,12 @@ async function createCalculatorDom({
       "calculator-usdbrl-cache",
       JSON.stringify(cachedQuote),
     )
+  }
+
+  if (accelerateQuoteTimeout) {
+    const nativeSetTimeout = dom.window.setTimeout.bind(dom.window)
+    dom.window.setTimeout = (callback, delay, ...args) =>
+      nativeSetTimeout(callback, delay === 8000 ? 10 : delay, ...args)
   }
 
   dom.window.fetch =
@@ -309,6 +316,49 @@ test("identifica cotação carregada do cache quando a API falha", async () => {
   assert.match(
     dom.window.document.querySelector("#atualizacao-cotacao").textContent,
     /Cotação em cache/,
+  )
+
+  dom.window.close()
+})
+
+test("usa cotação em cache ao exceder o timeout da API", async () => {
+  const dom = await createCalculatorDom({
+    accelerateQuoteTimeout: true,
+    fetchImpl: async (_url, options) =>
+      new Promise((_resolve, reject) => {
+        if (options.signal?.aborted) {
+          reject(new Error("Consulta cancelada"))
+          return
+        }
+
+        options.signal?.addEventListener(
+          "abort",
+          () => reject(new Error("Consulta cancelada")),
+          { once: true },
+        )
+      }),
+    cachedQuote: {
+      quote: {
+        bid: "4.60",
+        pctChange: "-0.25",
+      },
+      cachedAt: "2026-12-08T18:30:00.000Z",
+    },
+  })
+
+  await new Promise((resolve) => dom.window.setTimeout(resolve, 30))
+
+  assert.equal(
+    dom.window.document.querySelector("#valor-cotacao").textContent,
+    "R$ 4,60",
+  )
+  assert.match(
+    dom.window.document.querySelector("#atualizacao-cotacao").textContent,
+    /Cotação em cache/,
+  )
+  assert.equal(
+    dom.window.document.querySelector("#atualizar-cotacao").disabled,
+    false,
   )
 
   dom.window.close()

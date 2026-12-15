@@ -4,6 +4,7 @@ const NOTES_STORAGE_KEY = "calculator-notes"
 const QUOTE_CACHE_STORAGE_KEY = "calculator-usdbrl-cache"
 const API_URL = "https://economia.awesomeapi.com.br/json/last/USD-BRL"
 const MAX_HISTORY_ENTRIES = 50
+const QUOTE_REQUEST_TIMEOUT_MS = 8000
 
 const screen = document.querySelector(".screen")
 const historyList = document.querySelector("#history")
@@ -647,15 +648,34 @@ async function buscarDadosCotacao({ atualizar = false } = {}) {
   const solicitacao = (async () => {
     let dados
     cotacaoEstaEmCache = false
+    const controller =
+      typeof AbortController !== "undefined" ? new AbortController() : null
+    let timeoutId = null
 
     try {
-      const resposta = await fetch(API_URL, { cache: "no-store" })
+      const timeoutPromise = new Promise((_, reject) => {
+        timeoutId = setTimeout(() => {
+          controller?.abort()
+          reject(new Error("Tempo limite ao consultar a cotação."))
+        }, QUOTE_REQUEST_TIMEOUT_MS)
+      })
 
-      if (!resposta.ok) {
-        throw new Error("Falha ao consultar a cotação.")
-      }
+      const requestPromise = (async () => {
+        const resposta = await fetch(
+          API_URL,
+          controller
+            ? { cache: "no-store", signal: controller.signal }
+            : { cache: "no-store" },
+        )
 
-      dados = await resposta.json()
+        if (!resposta.ok) {
+          throw new Error("Falha ao consultar a cotação.")
+        }
+
+        return resposta.json()
+      })()
+
+      dados = await Promise.race([requestPromise, timeoutPromise])
     } catch (erro) {
       const cachedQuote = getCachedQuote()
       if (cachedQuote) {
@@ -664,6 +684,10 @@ async function buscarDadosCotacao({ atualizar = false } = {}) {
         cotacaoEstaEmCache = true
       } else {
         throw erro
+      }
+    } finally {
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId)
       }
     }
 
