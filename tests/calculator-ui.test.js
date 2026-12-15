@@ -8,6 +8,10 @@ const projectRoot = path.resolve(__dirname, "..")
 
 test("inclui arquivos e metadados de PWA", () => {
   const html = fs.readFileSync(path.join(projectRoot, "index.html"), "utf8")
+  const script = fs.readFileSync(
+    path.join(projectRoot, "script.js"),
+    "utf8",
+  )
   const manifest = JSON.parse(
     fs.readFileSync(path.join(projectRoot, "manifest.json"), "utf8"),
   )
@@ -20,7 +24,11 @@ test("inclui arquivos e metadados de PWA", () => {
   assert.equal(manifest.display, "standalone")
   assert.ok(manifest.icons.length >= 2)
   assert.match(serviceWorker, /addAll\(APP_SHELL\)/)
-  assert.match(serviceWorker, /const CACHE_NAME = "calculadora-v2"/)
+  assert.match(serviceWorker, /const CACHE_NAME = "calculadora-v3"/)
+  assert.match(serviceWorker, /type === "SKIP_WAITING"/)
+  assert.match(html, /id="atualizacao-app"/)
+  assert.match(html, /id="atualizar-app"/)
+  assert.match(script, /waitingServiceWorker\.postMessage/)
   assert.match(
     serviceWorker,
     /fetch\(request\)[\s\S]*\.catch\(\(\) => caches\.match\(request\)\)/,

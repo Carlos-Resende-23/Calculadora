@@ -19,6 +19,8 @@ const themeToggleButton = document.querySelector("#alternar-tema")
 const btnConverter = document.getElementById("btn-converter")
 const resultadoConversaoElement = document.querySelector("#resultado-conversao")
 const notesInput = document.querySelector("#notes")
+const appUpdateElement = document.querySelector("#atualizacao-app")
+const appUpdateButton = document.querySelector("#atualizar-app")
 
 const calculatorState = {
   displayValue: "0",
@@ -34,6 +36,8 @@ let dadosCotacaoAtual = null
 let cotacaoAtualizadaEm = null
 let requisicaoCotacao = null
 let cotacaoEstaEmCache = false
+let waitingServiceWorker = null
+let reloadAfterUpdate = false
 
 function updateScreen() {
   if (!screen) return
@@ -871,10 +875,58 @@ function registrarServiceWorker() {
     "serviceWorker" in navigator &&
     (location.protocol === "https:" || location.hostname === "localhost")
   ) {
-    navigator.serviceWorker.register("./service-worker.js").catch((erro) => {
-      console.warn("Não foi possível ativar o modo offline.", erro)
+    navigator.serviceWorker
+      .register("./service-worker.js")
+      .then((registration) => {
+        if (registration.waiting) {
+          waitingServiceWorker = registration.waiting
+          showAppUpdate()
+          return
+        }
+
+        registration.addEventListener("updatefound", () => {
+          const newWorker = registration.installing
+          if (!newWorker) return
+
+          newWorker.addEventListener("statechange", () => {
+            if (
+              newWorker.state === "installed" &&
+              navigator.serviceWorker.controller
+            ) {
+              waitingServiceWorker = newWorker
+              showAppUpdate()
+            }
+          })
+        })
+      })
+      .catch((erro) => {
+        console.warn("Não foi possível ativar o modo offline.", erro)
+      })
+
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (reloadAfterUpdate) {
+        location.reload()
+      }
     })
   }
+}
+
+function showAppUpdate() {
+  if (appUpdateElement) {
+    appUpdateElement.hidden = false
+  }
+}
+
+function applyAppUpdate() {
+  if (!waitingServiceWorker) return
+
+  reloadAfterUpdate = true
+  appUpdateButton?.setAttribute("disabled", "true")
+  waitingServiceWorker.postMessage({ type: "SKIP_WAITING" })
+}
+
+if (appUpdateButton) {
+  appUpdateButton.addEventListener("click", applyAppUpdate)
 }
 
 init()

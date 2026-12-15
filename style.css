@@ -55,6 +55,39 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
+.app-update {
+  align-items: center;
+  background: #232323;
+  border-radius: 12px;
+  color: #fff;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  max-width: 820px;
+  padding: 12px 16px;
+  width: 100%;
+}
+
+.app-update[hidden] {
+  display: none;
+}
+
+.app-update button {
+  background: #facc15;
+  border: 0;
+  border-radius: 8px;
+  color: #232323;
+  cursor: pointer;
+  flex-shrink: 0;
+  font-weight: 800;
+  padding: 9px 12px;
+}
+
+.app-update button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
 .cotacao {
   background: rgba(255, 255, 255, 0.72);
   border: 1px solid rgba(255, 255, 255, 0.78);
@@ -475,6 +508,11 @@ footer {
 @media (max-width: 720px) {
   body {
     padding: 22px 14px;
+  }
+
+  .app-update {
+    align-items: stretch;
+    flex-direction: column;
   }
 
   .market-layout,
