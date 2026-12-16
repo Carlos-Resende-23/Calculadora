@@ -83,8 +83,15 @@
     <div class="calculator-layout">
       <div class="wrapper">
         <section class="screen" role="status" aria-live="polite" aria-atomic="true">0</section>
+        <p id="memory-status" class="memory-status" aria-live="polite">Memória vazia</p>
 
         <section class="calc-buttons">
+          <div class="calc-button-row memory-row">
+            <button class="calc-button" data-action="MC" aria-label="Limpar memória">MC</button>
+            <button class="calc-button" data-action="MR" aria-label="Recuperar memória">MR</button>
+            <button class="calc-button" data-action="M+" aria-label="Adicionar à memória">M+</button>
+            <button class="calc-button" data-action="M-" aria-label="Subtrair da memória">M−</button>
+          </div>
           <div class="calc-button-row">
             <button class="calc-button double" aria-label="Limpar">C</button>
             <button class="calc-button" aria-label="Apagar último dígito">&larr;</button>

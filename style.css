@@ -328,6 +328,14 @@ button:focus-visible {
   width: 100%;
 }
 
+.memory-status {
+  color: rgba(35, 35, 35, 0.72);
+  font-size: 12px;
+  min-height: 18px;
+  padding: 4px 6px 0;
+  text-align: right;
+}
+
 .calc-button-row {
   display: flex;
   justify-content: space-between;

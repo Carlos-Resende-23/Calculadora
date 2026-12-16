@@ -24,7 +24,7 @@ test("inclui arquivos e metadados de PWA", () => {
   assert.equal(manifest.display, "standalone")
   assert.ok(manifest.icons.length >= 2)
   assert.match(serviceWorker, /addAll\(APP_SHELL\)/)
-  assert.match(serviceWorker, /const CACHE_NAME = "calculadora-v3"/)
+  assert.match(serviceWorker, /const CACHE_NAME = "calculadora-v4"/)
   assert.match(serviceWorker, /type === "SKIP_WAITING"/)
   assert.match(html, /id="atualizacao-app"/)
   assert.match(html, /id="atualizar-app"/)
@@ -103,10 +103,10 @@ async function createCalculatorDom({
 test("realiza uma operação com os botões e salva no histórico", async () => {
   const dom = await createCalculatorDom()
 
-  click(dom, ".calc-button-row:nth-child(2) .calc-button:nth-child(3)")
-  click(dom, ".calc-button-row:nth-child(4) .calc-button:nth-child(4)")
-  click(dom, ".calc-button-row:nth-child(4) .calc-button:nth-child(2)")
-  click(dom, ".calc-button-row:nth-child(5) .calc-button:nth-child(3)")
+  clickCalculatorButton(dom, "9")
+  clickCalculatorButton(dom, "+")
+  clickCalculatorButton(dom, "2")
+  clickCalculatorButton(dom, "=")
 
   assert.equal(dom.window.document.querySelector(".screen").textContent, "11")
   assert.match(
@@ -184,10 +184,7 @@ test("exibe uma cotação e converte o visor de reais para dólares", async () =
     "R$ 5,00",
   )
 
-  const digits = dom.window.document.querySelectorAll(
-    ".calc-button-row:nth-child(2) .calc-button",
-  )
-  digits[0].click()
+  clickCalculatorButton(dom, "7")
 
   await dom.window.document.querySelector("#btn-converter").click()
   await new Promise((resolve) => dom.window.setTimeout(resolve, 0))
@@ -244,6 +241,68 @@ test("nova entrada limpa a operação repetida", async () => {
   )
 
   assert.equal(dom.window.document.querySelector(".screen").textContent, "5")
+  dom.window.close()
+})
+
+test("soma, recupera, subtrai e limpa a memória persistente", async () => {
+  const dom = await createCalculatorDom()
+
+  clickCalculatorButton(dom, "C")
+  for (const value of ["1", "0"]) {
+    clickCalculatorButton(dom, value)
+  }
+  clickCalculatorButton(dom, "M+")
+
+  assert.equal(
+    dom.window.document.querySelector("#memory-status").textContent,
+    "Memória: 10",
+  )
+  assert.equal(
+    dom.window.localStorage.getItem("calculator-memory"),
+    "10",
+  )
+
+  clickCalculatorButton(dom, "C")
+  clickCalculatorButton(dom, "3")
+  clickCalculatorButton(dom, "M−")
+
+  assert.equal(
+    dom.window.document.querySelector("#memory-status").textContent,
+    "Memória: 7",
+  )
+
+  clickCalculatorButton(dom, "C")
+  clickCalculatorButton(dom, "MR")
+  assert.equal(dom.window.document.querySelector(".screen").textContent, "7")
+
+  clickCalculatorButton(dom, "MC")
+  assert.equal(
+    dom.window.document.querySelector("#memory-status").textContent,
+    "Memória vazia",
+  )
+  assert.equal(
+    dom.window.localStorage.getItem("calculator-memory"),
+    null,
+  )
+
+  dom.window.close()
+})
+
+test("carrega o valor da memória salvo no navegador", async () => {
+  const dom = await createCalculatorDom()
+  dom.window.localStorage.setItem("calculator-memory", "12.5")
+
+  dom.window.eval(
+    fs.readFileSync(path.join(projectRoot, "script.js"), "utf8"),
+  )
+  clickCalculatorButton(dom, "MR")
+
+  assert.equal(dom.window.document.querySelector(".screen").textContent, "12.5")
+  assert.match(
+    dom.window.document.querySelector("#memory-status").textContent,
+    /12\.5/,
+  )
+
   dom.window.close()
 })
 

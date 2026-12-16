@@ -2,6 +2,7 @@ const HISTORY_STORAGE_KEY = "calculator-history"
 const THEME_STORAGE_KEY = "calculator-theme"
 const NOTES_STORAGE_KEY = "calculator-notes"
 const QUOTE_CACHE_STORAGE_KEY = "calculator-usdbrl-cache"
+const MEMORY_STORAGE_KEY = "calculator-memory"
 const API_URL = "https://economia.awesomeapi.com.br/json/last/USD-BRL"
 const MAX_HISTORY_ENTRIES = 50
 const QUOTE_REQUEST_TIMEOUT_MS = 8000
@@ -21,6 +22,7 @@ const resultadoConversaoElement = document.querySelector("#resultado-conversao")
 const notesInput = document.querySelector("#notes")
 const appUpdateElement = document.querySelector("#atualizacao-app")
 const appUpdateButton = document.querySelector("#atualizar-app")
+const memoryStatusElement = document.querySelector("#memory-status")
 
 const calculatorState = {
   displayValue: "0",
@@ -38,6 +40,7 @@ let requisicaoCotacao = null
 let cotacaoEstaEmCache = false
 let waitingServiceWorker = null
 let reloadAfterUpdate = false
+let memoryValue = 0
 
 function updateScreen() {
   if (!screen) return
@@ -283,7 +286,95 @@ function applyBackspace() {
   updateScreen()
 }
 
+function updateMemoryStatus() {
+  if (!memoryStatusElement) return
+
+  memoryStatusElement.textContent =
+    memoryValue === 0
+      ? "Memória vazia"
+      : `Memória: ${formatResult(memoryValue)}`
+}
+
+function saveMemory() {
+  try {
+    if (memoryValue === 0) {
+      localStorage.removeItem(MEMORY_STORAGE_KEY)
+    } else {
+      localStorage.setItem(MEMORY_STORAGE_KEY, String(memoryValue))
+    }
+  } catch {
+    console.warn("Não foi possível salvar a memória no navegador.")
+  }
+
+  updateMemoryStatus()
+}
+
+function loadMemory() {
+  try {
+    const storedMemory = localStorage.getItem(MEMORY_STORAGE_KEY)
+    const parsedMemory = Number.parseFloat(storedMemory)
+    memoryValue = Number.isFinite(parsedMemory) ? parsedMemory : 0
+  } catch {
+    memoryValue = 0
+  }
+
+  updateMemoryStatus()
+}
+
+function clearMemory() {
+  memoryValue = 0
+  saveMemory()
+}
+
+function recallMemory() {
+  calculatorState.displayValue = formatResult(memoryValue)
+  calculatorState.firstOperand = null
+  calculatorState.operator = null
+  calculatorState.repeatOperator = null
+  calculatorState.repeatOperand = null
+  calculatorState.waitingForNextValue = true
+  calculatorState.percentageInput = null
+  updateScreen()
+}
+
+function addToMemory(operator) {
+  if (calculatorState.displayValue === "Erro") {
+    return
+  }
+
+  const displayValue = Number.parseFloat(calculatorState.displayValue)
+  if (!Number.isFinite(displayValue)) {
+    return
+  }
+
+  try {
+    memoryValue =
+      operator === "M+"
+        ? calculate(memoryValue, displayValue, "+")
+        : calculate(memoryValue, displayValue, "−")
+    memoryValue = Number(formatResult(memoryValue))
+    saveMemory()
+  } catch (error) {
+    console.error(error)
+  }
+}
+
 function handleCalculatorAction(value) {
+  if (value === "MC") {
+    clearMemory()
+    return
+  }
+
+  if (value === "MR") {
+    recallMemory()
+    return
+  }
+
+  if (value === "M+" || value === "M−" || value === "M-") {
+    addToMemory(value === "M+" ? "M+" : "M-")
+    return
+  }
+
   if (/[0-9]/.test(value)) {
     applyNumber(value)
     return
@@ -467,7 +558,8 @@ function bindCalculatorEvents() {
       const button = event.target.closest("button")
       if (!button) return
 
-      const buttonValue = button.textContent.trim()
+      const buttonValue =
+        button.dataset.action || button.textContent.trim()
       handleCalculatorAction(buttonValue)
     })
   }
@@ -858,6 +950,7 @@ function init() {
   loadTheme()
   renderHistory(getHistory())
   loadNotes()
+  loadMemory()
   updateScreen()
   bindCalculatorEvents()
 
