@@ -140,9 +140,14 @@
       <aside class="history-panel" aria-live="polite">
         <div class="history-header">
           <h2>Histórico</h2>
-          <button id="clear-history" class="clear-history" type="button">
-            Limpar
-          </button>
+          <div class="history-actions">
+            <button id="export-history" class="export-history" type="button" disabled>
+              Exportar CSV
+            </button>
+            <button id="clear-history" class="clear-history" type="button">
+              Limpar
+            </button>
+          </div>
         </div>
         <ul id="history" class="history-list">
           <li class="history-empty">Nenhum cálculo ainda.</li>

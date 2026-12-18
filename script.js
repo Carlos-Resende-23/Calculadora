@@ -10,6 +10,7 @@ const QUOTE_REQUEST_TIMEOUT_MS = 8000
 const screen = document.querySelector(".screen")
 const historyList = document.querySelector("#history")
 const clearHistoryButton = document.querySelector("#clear-history")
+const exportHistoryButton = document.querySelector("#export-history")
 const clearNotesButton = document.querySelector("#clear-notes")
 const cotacaoElement = document.querySelector("#cotacao-dolar")
 const valorCotacaoElement = document.querySelector("#valor-cotacao")
@@ -530,9 +531,14 @@ function saveHistory(history) {
 }
 
 function renderHistory(history) {
+  const safeHistory = Array.isArray(history) ? history : []
+
+  if (exportHistoryButton) {
+    exportHistoryButton.disabled = safeHistory.length === 0
+  }
+
   if (!historyList) return
 
-  const safeHistory = Array.isArray(history) ? history : []
   historyList.innerHTML = ""
 
   if (safeHistory.length === 0) {
@@ -564,6 +570,43 @@ function renderHistory(history) {
 
     historyList.append(item)
   })
+}
+
+function exportHistory() {
+  const history = getHistory()
+  if (history.length === 0) return
+
+  const rows = [
+    ["Operação", "Resultado"],
+    ...history.map((expression) => {
+      const result = getHistoryResult(expression)
+      const resultSeparator = expression.lastIndexOf(" = ")
+      const operation =
+        result === null ? expression : expression.slice(0, resultSeparator)
+
+      return [operation, result || ""]
+    }),
+  ]
+  const csv = rows
+    .map((row) =>
+      row
+        .map((value) => `"${value.replace(/"/g, '""')}"`)
+        .join(","),
+    )
+    .join("\r\n")
+  const blob = new Blob([`\uFEFF${csv}`], {
+    type: "text/csv;charset=utf-8",
+  })
+  const url = URL.createObjectURL(blob)
+  const downloadLink = document.createElement("a")
+  const date = new Date().toISOString().slice(0, 10)
+
+  downloadLink.href = url
+  downloadLink.download = `calculadora-historico-${date}.csv`
+  document.body.append(downloadLink)
+  downloadLink.click()
+  downloadLink.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
 function getHistoryResult(expression) {
@@ -647,6 +690,10 @@ function bindCalculatorEvents() {
 
   if (clearHistoryButton) {
     clearHistoryButton.addEventListener("click", clearHistory)
+  }
+
+  if (exportHistoryButton) {
+    exportHistoryButton.addEventListener("click", exportHistory)
   }
 
   if (notesInput) {

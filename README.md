@@ -8,7 +8,7 @@ Uma calculadora feita com HTML, CSS e JavaScript, com histórico de operações 
 - Cálculo de porcentagens em relação à operação (por exemplo, `200 + 10% = 220`)
 - Entrada por botões ou pelo teclado
 - Memória da calculadora persistente com `MC`, `MR`, `M+` e `M−`
-- Histórico de cálculos salvo no navegador: selecione uma operação para restaurar o resultado no visor ou limpe o histórico
+- Histórico de cálculos salvo no navegador: selecione uma operação para restaurar o resultado no visor, exporte-o para CSV ou limpe o histórico
 - Anotações ao lado da cotação, salvas automaticamente no navegador e removidas pelo botão "Limpar"
 - Cotação atual do dólar em reais e conversão de BRL para USD, com resultado exibido na página
 - Temas com cores do Brasil e dos Estados Unidos, com preferência salva no navegador

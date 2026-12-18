@@ -442,8 +442,15 @@ button:focus-visible {
   margin-bottom: 16px;
 }
 
+.history-actions {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
 .clear-history,
-.clear-notes {
+.clear-notes,
+.export-history {
   background: rgba(255, 255, 255, 0.6);
   border: 1px solid rgba(35, 35, 35, 0.2);
   border-radius: 8px;
@@ -455,8 +462,14 @@ button:focus-visible {
 }
 
 .clear-history:hover,
-.clear-notes:hover {
+.clear-notes:hover,
+.export-history:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.9);
+}
+
+.export-history:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .history-list {
@@ -534,6 +547,11 @@ footer {
   .cotacao,
   .notes-panel {
     width: 100%;
+  }
+
+  .history-header {
+    flex-wrap: wrap;
+    gap: 12px;
   }
 
   .notes-input {

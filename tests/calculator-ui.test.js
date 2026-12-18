@@ -24,7 +24,7 @@ test("inclui arquivos e metadados de PWA", () => {
   assert.equal(manifest.display, "standalone")
   assert.ok(manifest.icons.length >= 2)
   assert.match(serviceWorker, /addAll\(APP_SHELL\)/)
-  assert.match(serviceWorker, /const CACHE_NAME = "calculadora-v4"/)
+  assert.match(serviceWorker, /const CACHE_NAME = "calculadora-v5"/)
   assert.match(serviceWorker, /type === "SKIP_WAITING"/)
   assert.match(html, /id="atualizacao-app"/)
   assert.match(html, /id="atualizar-app"/)
@@ -131,6 +131,53 @@ test("restaura o resultado salvo no histórico", async () => {
   assert.equal(dom.window.document.querySelector(".screen").textContent, "15")
 
   dom.window.close()
+})
+
+test("exporta o histórico para CSV e desabilita a ação quando está vazio", async () => {
+  const dom = await createCalculatorDom()
+  try {
+    const exportButton = dom.window.document.querySelector("#export-history")
+
+    assert.equal(exportButton.disabled, true)
+
+    dom.window.localStorage.setItem(
+      "calculator-history",
+      JSON.stringify(["2 + 3 = 5", 'Nota, "especial"']),
+    )
+    dom.window.eval(fs.readFileSync(path.join(projectRoot, "script.js"), "utf8"))
+    assert.equal(exportButton.disabled, false)
+
+    let downloadedBlob
+    let downloadedFilename
+    dom.window.Blob = class {
+      constructor(parts, options) {
+        this.parts = parts
+        this.options = options
+      }
+    }
+    dom.window.URL.createObjectURL = (blob) => {
+      downloadedBlob = blob
+      return "blob:http://localhost/historico"
+    }
+    dom.window.URL.revokeObjectURL = () => {}
+    dom.window.HTMLAnchorElement.prototype.click = function () {
+      downloadedFilename = this.download
+    }
+
+    exportButton.click()
+
+    assert.equal(
+      downloadedFilename,
+      `calculadora-historico-${new Date().toISOString().slice(0, 10)}.csv`,
+    )
+    assert.equal(downloadedBlob.options.type, "text/csv;charset=utf-8")
+    assert.equal(
+      downloadedBlob.parts.join(""),
+      '\uFEFF"Operação","Resultado"\r\n"2 + 3","5"\r\n"Nota, ""especial""",""',
+    )
+  } finally {
+    dom.window.close()
+  }
 })
 
 test("aceita operações pelo teclado e trata divisão por zero", async () => {
