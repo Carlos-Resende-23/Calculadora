@@ -32,6 +32,9 @@ const calculatorState = {
   repeatOperand: null,
   waitingForNextValue: false,
   percentageInput: null,
+  expressionParts: [],
+  repeatExpressionParts: null,
+  expressionJustEvaluated: false,
 }
 
 let dadosCotacaoAtual = null
@@ -60,6 +63,9 @@ function setErrorState() {
   calculatorState.repeatOperand = null
   calculatorState.waitingForNextValue = true
   calculatorState.percentageInput = null
+  calculatorState.expressionParts = []
+  calculatorState.repeatExpressionParts = null
+  calculatorState.expressionJustEvaluated = false
   updateScreen()
 }
 
@@ -71,6 +77,9 @@ function resetCalculator() {
   calculatorState.repeatOperand = null
   calculatorState.waitingForNextValue = false
   calculatorState.percentageInput = null
+  calculatorState.expressionParts = []
+  calculatorState.repeatExpressionParts = null
+  calculatorState.expressionJustEvaluated = false
   updateScreen()
 }
 
@@ -82,6 +91,7 @@ function applyNumber(value) {
   calculatorState.percentageInput = null
   calculatorState.repeatOperator = null
   calculatorState.repeatOperand = null
+  calculatorState.repeatExpressionParts = null
 
   if (calculatorState.displayValue === "Erro") {
     calculatorState.displayValue = "0"
@@ -93,7 +103,12 @@ function applyNumber(value) {
   if (calculatorState.waitingForNextValue) {
     calculatorState.displayValue = "0"
     calculatorState.waitingForNextValue = false
+    if (calculatorState.expressionJustEvaluated) {
+      calculatorState.expressionParts = []
+    }
   }
+
+  calculatorState.expressionJustEvaluated = false
 
   if (value === ".") {
     if (calculatorState.displayValue.includes(".")) {
@@ -122,37 +137,51 @@ function handleOperator(nextOperator) {
 
   calculatorState.repeatOperator = null
   calculatorState.repeatOperand = null
+  calculatorState.repeatExpressionParts = null
   const currentValue = Number.parseFloat(calculatorState.displayValue)
 
   if (!Number.isFinite(currentValue)) {
     return
   }
 
-  if (calculatorState.operator && calculatorState.waitingForNextValue) {
-    calculatorState.operator = nextOperator
-    calculatorState.percentageInput = null
-    return
-  }
-
-  if (calculatorState.firstOperand === null) {
-    calculatorState.firstOperand = currentValue
-  } else if (calculatorState.operator) {
-    try {
-      const result = calculate(
-        calculatorState.firstOperand,
-        currentValue,
-        calculatorState.operator,
-      )
-
-      calculatorState.displayValue = formatResult(result)
-      calculatorState.firstOperand = result
-    } catch (error) {
-      setErrorState()
-      console.error(error)
-      return
+  if (calculatorState.expressionJustEvaluated) {
+    calculatorState.expressionParts = [currentValue]
+    calculatorState.expressionJustEvaluated = false
+  } else if (calculatorState.expressionParts.length === 0) {
+    calculatorState.expressionParts = [currentValue]
+  } else {
+    const lastPart = calculatorState.expressionParts.at(-1)
+    if (
+      typeof lastPart === "string" &&
+      calculatorState.waitingForNextValue
+    ) {
+      calculatorState.expressionParts[calculatorState.expressionParts.length - 1] =
+        nextOperator
+    } else if (typeof lastPart === "string") {
+      calculatorState.expressionParts.push(currentValue, nextOperator)
+    } else {
+      calculatorState.expressionParts.push(currentValue, nextOperator)
     }
   }
 
+  const lastOperatorIndex = calculatorState.expressionParts
+    .map((part) => typeof part === "string")
+    .lastIndexOf(true)
+  if (lastOperatorIndex >= 0) {
+    calculatorState.operator =
+      calculatorState.expressionParts[lastOperatorIndex]
+  } else {
+    calculatorState.operator = null
+  }
+
+  if (
+    calculatorState.expressionParts.length > 0 &&
+    typeof calculatorState.expressionParts.at(-1) !== "string"
+  ) {
+    calculatorState.expressionParts.push(nextOperator)
+  }
+
+  calculatorState.firstOperand = calculatorState.expressionParts[0]
   calculatorState.operator = nextOperator
   calculatorState.waitingForNextValue = true
   calculatorState.percentageInput = null
@@ -163,51 +192,98 @@ function calculate(leftValue, rightValue, operator) {
   return window.CalculatorCore.calculate(leftValue, rightValue, operator)
 }
 
+function evaluateExpressionParts(parts) {
+  const values = [...parts]
+
+  for (let index = 1; index < values.length - 1; index += 2) {
+    const operator = values[index]
+    if (operator === "×" || operator === "÷") {
+      const result = calculate(values[index - 1], values[index + 1], operator)
+      values.splice(index - 1, 3, result)
+      index -= 2
+    }
+  }
+
+  let result = values[0]
+  for (let index = 1; index < values.length - 1; index += 2) {
+    result = calculate(result, values[index + 1], values[index])
+  }
+
+  return result
+}
+
 function evaluateExpression() {
   if (calculatorState.displayValue === "Erro") {
     return
   }
 
-  const isRepeating =
-    calculatorState.operator === null &&
-    calculatorState.firstOperand === null &&
-    calculatorState.repeatOperator !== null &&
-    calculatorState.repeatOperand !== null
-
-  if (!isRepeating && (
-    calculatorState.operator === null ||
-    calculatorState.firstOperand === null
-  )) {
-    return
-  }
+  const isRepeating = calculatorState.expressionParts.length === 0 &&
+    calculatorState.repeatExpressionParts !== null
 
   try {
     const currentValue = Number.parseFloat(calculatorState.displayValue)
-    const operator = isRepeating
-      ? calculatorState.repeatOperator
-      : calculatorState.operator
-    const rightValue = isRepeating
-      ? calculatorState.repeatOperand
-      : currentValue
-    const leftValue = isRepeating
-      ? currentValue
-      : calculatorState.firstOperand
-    const result = calculate(leftValue, rightValue, operator)
-    const formattedResult = formatResult(result)
-    const expression = isRepeating
-      ? `${currentValue} ${operator} ${rightValue} = ${formattedResult}`
-      : calculatorState.percentageInput === null
-        ? `${calculatorState.firstOperand} ${operator} ${rightValue} = ${formattedResult}`
-        : `${calculatorState.firstOperand} ${operator} ${calculatorState.percentageInput}% = ${formattedResult}`
+    let parts
+    let lastOperator = null
+    let rightValue = null
 
-    addHistoryEntry(expression)
+    if (isRepeating) {
+      parts = [currentValue]
+      for (const part of calculatorState.repeatExpressionParts) {
+        parts.push(part)
+      }
+    } else {
+      if (calculatorState.expressionParts.length === 0) {
+        return
+      }
+
+      parts = [...calculatorState.expressionParts]
+      if (typeof parts.at(-1) === "string") {
+        parts.push(currentValue)
+      } else if (parts.length > 0) {
+        parts.push(currentValue)
+      }
+    }
 
     if (!isRepeating) {
-      calculatorState.repeatOperator = operator
-      calculatorState.repeatOperand =
-        calculatorState.percentageInput === null
-          ? rightValue
-          : Number.parseFloat(calculatorState.displayValue)
+      for (let index = parts.length - 2; index >= 1; index -= 2) {
+        if (typeof parts[index] === "string") {
+          lastOperator = parts[index]
+          rightValue = parts[index + 1]
+          break
+        }
+      }
+    } else {
+      lastOperator = parts[1]
+      rightValue = parts[2]
+    }
+
+    const result = evaluateExpressionParts(parts)
+    const formattedResult = formatResult(result)
+    let expressionParts
+
+    if (isRepeating) {
+      expressionParts = [
+        `${currentValue}`,
+        lastOperator,
+        `${rightValue}`,
+      ]
+    } else if (calculatorState.percentageInput !== null) {
+      expressionParts = parts.map((part, index) =>
+        index === parts.length - 1
+          ? `${calculatorState.percentageInput}%`
+          : `${part}`,
+      )
+    } else {
+      expressionParts = parts.map((part) => `${part}`)
+    }
+
+    addHistoryEntry(`${expressionParts.join(" ")} = ${formattedResult}`)
+
+    if (!isRepeating) {
+      calculatorState.repeatOperator = lastOperator
+      calculatorState.repeatOperand = rightValue
+      calculatorState.repeatExpressionParts =
+        lastOperator !== null ? [lastOperator, rightValue] : null
     }
 
     calculatorState.displayValue = formattedResult
@@ -215,6 +291,8 @@ function evaluateExpression() {
     calculatorState.operator = null
     calculatorState.waitingForNextValue = true
     calculatorState.percentageInput = null
+    calculatorState.expressionParts = []
+    calculatorState.expressionJustEvaluated = true
     updateScreen()
   } catch (error) {
     setErrorState()
@@ -334,6 +412,9 @@ function recallMemory() {
   calculatorState.repeatOperand = null
   calculatorState.waitingForNextValue = true
   calculatorState.percentageInput = null
+  calculatorState.expressionParts = []
+  calculatorState.repeatExpressionParts = null
+  calculatorState.expressionJustEvaluated = true
   updateScreen()
 }
 

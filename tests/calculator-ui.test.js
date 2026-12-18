@@ -244,6 +244,31 @@ test("nova entrada limpa a operação repetida", async () => {
   dom.window.close()
 })
 
+test("aplica precedência entre multiplicação, divisão, soma e subtração", async () => {
+  const dom = await createCalculatorDom()
+
+  for (const keys of [
+    ["2", "+", "3", "*", "4", "Enter"],
+    ["C", "8", "/", "2", "+", "1", "Enter"],
+  ]) {
+    for (const key of keys) {
+      dom.window.document.dispatchEvent(
+        new dom.window.KeyboardEvent("keydown", {
+          key,
+          bubbles: true,
+        }),
+      )
+    }
+
+    assert.equal(
+      dom.window.document.querySelector(".screen").textContent,
+      keys.includes("*") ? "14" : "5",
+    )
+  }
+
+  dom.window.close()
+})
+
 test("soma, recupera, subtrai e limpa a memória persistente", async () => {
   const dom = await createCalculatorDom()
 
