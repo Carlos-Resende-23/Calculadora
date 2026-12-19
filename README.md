@@ -46,11 +46,14 @@ Instale as dependências de desenvolvimento e execute todos os testes:
 
 ```bash
 npm ci
+npx playwright install chromium
 npm test
 ```
 
 Os testes cobrem as regras da calculadora e os principais fluxos da interface,
 incluindo teclado, histórico, tema, anotações, cotação e conversão.
+Os testes E2E usam Playwright em Chromium para validar a aplicação no navegador,
+incluindo os arquivos essenciais da PWA e o layout em dispositivos móveis.
 
 O workflow do GitHub Actions executa a mesma instalação e os testes automaticamente
 em cada push e pull request.
