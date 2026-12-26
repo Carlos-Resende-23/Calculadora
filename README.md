@@ -10,7 +10,7 @@ Uma calculadora feita com HTML, CSS e JavaScript, com histórico de operações 
 - Memória da calculadora persistente com `MC`, `MR`, `M+` e `M−`
 - Histórico de cálculos salvo no navegador: selecione uma operação para restaurar o resultado no visor, exporte-o para CSV ou limpe o histórico
 - Anotações ao lado da cotação, salvas automaticamente no navegador e removidas pelo botão "Limpar"
-- Cotação atual do dólar em reais e conversão de BRL para USD, com resultado exibido na página
+- Cotação atual de USD, EUR ou GBP em reais e conversão de BRL para a moeda selecionada
 - Temas com cores do Brasil e dos Estados Unidos, com preferência salva no navegador
 - Validação e tratamento de erros para operações inválidas, divisão por zero e falhas na consulta de cotação
 - Instalável como aplicativo e disponível offline após o primeiro acesso
@@ -27,14 +27,14 @@ Uma calculadora feita com HTML, CSS e JavaScript, com histórico de operações 
 - HTML
 - CSS
 - JavaScript
-- [AwesomeAPI](https://docs.awesomeapi.com.br/api-de-moedas) para consultar a cotação USD/BRL
+- [AwesomeAPI](https://docs.awesomeapi.com.br/api-de-moedas) para consultar cotações USD/BRL, EUR/BRL e GBP/BRL
 
 ## Como executar
 
 1. Abra `index.html` em um navegador. Não é necessário instalar dependências.
 2. Para desenvolvimento, também é possível abrir a pasta no VS Code e iniciar um servidor local, por exemplo, com a extensão Live Server.
 
-É necessária uma conexão com a internet para carregar e atualizar a cotação do dólar. A calculadora e o histórico funcionam no navegador; o histórico fica salvo no `localStorage` desse navegador.
+É necessária uma conexão com a internet para carregar e atualizar as cotações. A última cotação de cada moeda, a preferência da moeda selecionada, a calculadora e o histórico ficam salvos no `localStorage` desse navegador; cotações já consultadas podem ser usadas sem conexão.
 
 ## Por que `node script.js` não funciona?
 

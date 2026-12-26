@@ -25,9 +25,17 @@
         <div class="cotacao-heading">
           <div>
             <p class="cotacao-kicker">Mercado em tempo real</p>
-            <h2>Cotação do dólar</h2>
+            <h2 id="cotacao-titulo">Cotação do dólar</h2>
           </div>
           <div class="cotacao-actions">
+            <label class="currency-selector" for="currency-select">
+              <span>Moeda</span>
+              <select id="currency-select">
+                <option value="USD">USD</option>
+                <option value="EUR">EUR</option>
+                <option value="GBP">GBP</option>
+              </select>
+            </label>
             <button
               id="alternar-tema"
               class="theme-toggle"
@@ -50,7 +58,7 @@
         </div>
         <div class="cotacao-value-row">
           <strong id="valor-cotacao">--</strong>
-          <span>BRL por 1 USD</span>
+          <span id="cotacao-paridade">BRL por 1 USD</span>
         </div>
         <p id="variacao-cotacao" class="cotacao-change">
           Buscando dados do mercado...
@@ -126,7 +134,7 @@
               id="btn-converter"
               class="calc-button converter-button"
               type="button"
-              aria-label="Converter valor em reais para dólares"
+              aria-label="Converter valor em reais para a moeda selecionada"
             >
               USD
             </button>

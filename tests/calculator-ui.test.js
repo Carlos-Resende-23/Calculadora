@@ -24,7 +24,7 @@ test("inclui arquivos e metadados de PWA", () => {
   assert.equal(manifest.display, "standalone")
   assert.ok(manifest.icons.length >= 2)
   assert.match(serviceWorker, /addAll\(APP_SHELL\)/)
-  assert.match(serviceWorker, /const CACHE_NAME = "calculadora-v5"/)
+  assert.match(serviceWorker, /const CACHE_NAME = "calculadora-v6"/)
   assert.match(serviceWorker, /type === "SKIP_WAITING"/)
   assert.match(html, /id="atualizacao-app"/)
   assert.match(html, /id="atualizar-app"/)
@@ -52,6 +52,7 @@ async function createCalculatorDom({
   fetchImpl,
   cachedQuote,
   accelerateQuoteTimeout = false,
+  selectedCurrency,
 } = {}) {
   const html = fs.readFileSync(path.join(projectRoot, "index.html"), "utf8")
   const coreSource = fs.readFileSync(
@@ -73,6 +74,10 @@ async function createCalculatorDom({
       "calculator-usdbrl-cache",
       JSON.stringify(cachedQuote),
     )
+  }
+
+  if (selectedCurrency) {
+    dom.window.localStorage.setItem("calculator-currency", selectedCurrency)
   }
 
   if (accelerateQuoteTimeout) {
@@ -241,6 +246,78 @@ test("exibe uma cotação e converte o visor de reais para dólares", async () =
     /\$1\.40/,
   )
 
+  dom.window.close()
+})
+
+test("seleciona outra moeda, atualiza sua cotação e converte usando-a", async () => {
+  const requestedUrls = []
+  const dom = await createCalculatorDom({
+    fetchImpl: async (url) => {
+      requestedUrls.push(url)
+      const currency = url.split("/").pop().split("-")[0]
+      const rates = { USD: "5.00", EUR: "6.25", GBP: "7.50" }
+      return {
+        ok: true,
+        json: async () => ({
+          [`${currency}BRL`]: {
+            bid: rates[currency],
+            pctChange: "0.50",
+          },
+        }),
+      }
+    },
+  })
+
+  clickCalculatorButton(dom, "1")
+  clickCalculatorButton(dom, "0")
+  const currencySelect = dom.window.document.querySelector("#currency-select")
+  currencySelect.value = "EUR"
+  currencySelect.dispatchEvent(
+    new dom.window.Event("change", { bubbles: true }),
+  )
+  await new Promise((resolve) => dom.window.setTimeout(resolve, 0))
+
+  assert.ok(requestedUrls.some((url) => url.endsWith("/EUR-BRL")))
+  assert.equal(
+    dom.window.document.querySelector("#cotacao-paridade").textContent,
+    "BRL por 1 EUR",
+  )
+  assert.equal(
+    dom.window.document.querySelector("#valor-cotacao").textContent,
+    "R$ 6,25",
+  )
+  assert.equal(
+    dom.window.document.querySelector("#btn-converter").textContent,
+    "EUR",
+  )
+  assert.equal(dom.window.localStorage.getItem("calculator-currency"), "EUR")
+
+  click(dom, "#btn-converter")
+  await new Promise((resolve) => dom.window.setTimeout(resolve, 0))
+  assert.match(
+    dom.window.document.querySelector("#resultado-conversao").textContent,
+    /1,60/,
+  )
+
+  dom.window.close()
+})
+
+test("restaura a moeda escolhida salva no navegador", async () => {
+  const dom = await createCalculatorDom({
+    selectedCurrency: "GBP",
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({
+        GBPBRL: { bid: "7.50", pctChange: "0.25" },
+      }),
+    }),
+  })
+
+  assert.equal(dom.window.document.querySelector("#currency-select").value, "GBP")
+  assert.equal(
+    dom.window.document.querySelector("#cotacao-titulo").textContent,
+    "Cotação da libra esterlina",
+  )
   dom.window.close()
 })
 

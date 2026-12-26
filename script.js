@@ -1,11 +1,32 @@
 const HISTORY_STORAGE_KEY = "calculator-history"
 const THEME_STORAGE_KEY = "calculator-theme"
 const NOTES_STORAGE_KEY = "calculator-notes"
-const QUOTE_CACHE_STORAGE_KEY = "calculator-usdbrl-cache"
+const CURRENCY_STORAGE_KEY = "calculator-currency"
+const LEGACY_QUOTE_CACHE_STORAGE_KEY = "calculator-usdbrl-cache"
 const MEMORY_STORAGE_KEY = "calculator-memory"
-const API_URL = "https://economia.awesomeapi.com.br/json/last/USD-BRL"
+const API_URL = "https://economia.awesomeapi.com.br/json/last"
 const MAX_HISTORY_ENTRIES = 50
 const QUOTE_REQUEST_TIMEOUT_MS = 8000
+const CURRENCIES = {
+  USD: {
+    name: "dólar americano",
+    title: "Cotação do dólar",
+    object: "dólares",
+    locale: "en-US",
+  },
+  EUR: {
+    name: "euro",
+    title: "Cotação do euro",
+    object: "euros",
+    locale: "pt-PT",
+  },
+  GBP: {
+    name: "libra esterlina",
+    title: "Cotação da libra esterlina",
+    object: "libras esterlinas",
+    locale: "en-GB",
+  },
+}
 
 const screen = document.querySelector(".screen")
 const historyList = document.querySelector("#history")
@@ -13,6 +34,8 @@ const clearHistoryButton = document.querySelector("#clear-history")
 const exportHistoryButton = document.querySelector("#export-history")
 const clearNotesButton = document.querySelector("#clear-notes")
 const cotacaoElement = document.querySelector("#cotacao-dolar")
+const currencySelect = document.querySelector("#currency-select")
+const cotacaoTitleElement = document.querySelector("#cotacao-titulo")
 const valorCotacaoElement = document.querySelector("#valor-cotacao")
 const variacaoCotacaoElement = document.querySelector("#variacao-cotacao")
 const atualizacaoCotacaoElement = document.querySelector("#atualizacao-cotacao")
@@ -38,10 +61,9 @@ const calculatorState = {
   expressionJustEvaluated: false,
 }
 
-let dadosCotacaoAtual = null
-let cotacaoAtualizadaEm = null
-let requisicaoCotacao = null
-let cotacaoEstaEmCache = false
+let moedaSelecionada = "USD"
+const cotacoesPorMoeda = new Map()
+const requisicoesCotacao = new Map()
 let waitingServiceWorker = null
 let reloadAfterUpdate = false
 let memoryValue = 0
@@ -814,9 +836,15 @@ function loadTheme() {
   applyTheme(theme)
 }
 
-function getCachedQuote() {
+function quoteCacheKey(currency) {
+  return currency === "USD"
+    ? LEGACY_QUOTE_CACHE_STORAGE_KEY
+    : `calculator-${currency.toLowerCase()}brl-cache`
+}
+
+function getCachedQuote(currency) {
   try {
-    const cached = JSON.parse(localStorage.getItem(QUOTE_CACHE_STORAGE_KEY))
+    const cached = JSON.parse(localStorage.getItem(quoteCacheKey(currency)))
 
     if (cached?.quote) {
       const quote = cached.quote
@@ -828,7 +856,7 @@ function getCachedQuote() {
         Number.isFinite(Number.parseFloat(quote.bid)) &&
         Number.parseFloat(quote.bid) > 0
       ) {
-        return { quote, cachedAt }
+        return { quote, updatedAt: cachedAt }
       }
     }
 
@@ -837,19 +865,19 @@ function getCachedQuote() {
       Number.isFinite(Number.parseFloat(cached.bid)) &&
       Number.parseFloat(cached.bid) > 0
     ) {
-      return { quote: cached, cachedAt: null }
+      return { quote: cached, updatedAt: null }
     }
   } catch {
-    return null
+    console.warn(`Não foi possível carregar o cache da cotação ${currency}/BRL.`)
   }
 
   return null
 }
 
-function saveCachedQuote(quote) {
+function saveCachedQuote(currency, quote) {
   try {
     localStorage.setItem(
-      QUOTE_CACHE_STORAGE_KEY,
+      quoteCacheKey(currency),
       JSON.stringify({
         quote,
         cachedAt: new Date().toISOString(),
@@ -860,18 +888,29 @@ function saveCachedQuote(quote) {
   }
 }
 
-async function buscarDadosCotacao({ atualizar = false } = {}) {
-  if (!atualizar && dadosCotacaoAtual) {
-    return dadosCotacaoAtual
+function getQuoteState(currency) {
+  if (!cotacoesPorMoeda.has(currency)) {
+    const cached = getCachedQuote(currency)
+    cotacoesPorMoeda.set(currency, {
+      quote: cached?.quote ?? null,
+      updatedAt: cached?.updatedAt ?? null,
+      fromCache: Boolean(cached),
+    })
   }
 
-  if (requisicaoCotacao) {
-    return requisicaoCotacao
+  return cotacoesPorMoeda.get(currency)
+}
+
+async function buscarDadosCotacao(currency, { atualizar = false } = {}) {
+  const state = getQuoteState(currency)
+  if (requisicoesCotacao.has(currency)) {
+    return requisicoesCotacao.get(currency)
+  }
+  if (!atualizar && state.quote) {
+    return state.quote
   }
 
   const solicitacao = (async () => {
-    let dados
-    cotacaoEstaEmCache = false
     const controller =
       typeof AbortController !== "undefined" ? new AbortController() : null
     let timeoutId = null
@@ -886,7 +925,7 @@ async function buscarDadosCotacao({ atualizar = false } = {}) {
 
       const requestPromise = (async () => {
         const resposta = await fetch(
-          API_URL,
+          `${API_URL}/${currency}-BRL`,
           controller
             ? { cache: "no-store", signal: controller.signal }
             : { cache: "no-store" },
@@ -899,55 +938,74 @@ async function buscarDadosCotacao({ atualizar = false } = {}) {
         return resposta.json()
       })()
 
-      dados = await Promise.race([requestPromise, timeoutPromise])
+      const dados = await Promise.race([requestPromise, timeoutPromise])
+      const quote = dados?.[`${currency}BRL`]
+      const rate = Number.parseFloat(quote?.bid)
+      if (!Number.isFinite(rate) || rate <= 0) {
+        throw new Error(`Resposta da cotação ${currency}/BRL incompleta.`)
+      }
+
+      state.quote = quote
+      state.updatedAt = new Date()
+      state.fromCache = false
+      saveCachedQuote(currency, quote)
+      return quote
     } catch (erro) {
-      const cachedQuote = getCachedQuote()
-      if (cachedQuote) {
-        dados = { USDBRL: cachedQuote.quote }
-        cotacaoAtualizadaEm = cachedQuote.cachedAt
-        cotacaoEstaEmCache = true
-      } else {
+      const cachedQuote = getCachedQuote(currency)
+      if (!cachedQuote) {
         throw erro
       }
+
+      state.quote = cachedQuote.quote
+      state.updatedAt = cachedQuote.updatedAt
+      state.fromCache = true
+      return state.quote
     } finally {
       if (timeoutId !== null) {
         clearTimeout(timeoutId)
       }
     }
-
-    const quote = dados?.USDBRL
-    const cotacao = Number.parseFloat(quote?.bid)
-
-    if (!Number.isFinite(cotacao) || cotacao <= 0) {
-      throw new Error("Resposta da cotação incompleta.")
-    }
-
-    dadosCotacaoAtual = quote
-    if (!cotacaoEstaEmCache) {
-      cotacaoAtualizadaEm = new Date()
-      saveCachedQuote(quote)
-    }
-    return quote
   })()
 
-  requisicaoCotacao = solicitacao
+  requisicoesCotacao.set(currency, solicitacao)
 
   try {
     return await solicitacao
   } finally {
-    if (requisicaoCotacao === solicitacao) {
-      requisicaoCotacao = null
+    if (requisicoesCotacao.get(currency) === solicitacao) {
+      requisicoesCotacao.delete(currency)
     }
   }
 }
 
-async function buscarCotacaoDolar() {
-  if (!dadosCotacaoAtual) {
-    await atualizarCotacaoNaTela()
-  }
+function renderQuote(state) {
+  const cotacao = Number.parseFloat(state.quote.bid)
+  const variacao = Number.parseFloat(state.quote.pctChange)
+  const variacaoFormatada = Number.isNaN(variacao)
+    ? "Variação indisponível"
+    : `${variacao >= 0 ? "▲" : "▼"} ${Math.abs(variacao).toFixed(2).replace(".", ",")}% hoje`
 
-  const cotacao = Number.parseFloat(dadosCotacaoAtual?.bid)
-  return Number.isFinite(cotacao) ? cotacao : null
+  valorCotacaoElement.textContent = `R$ ${cotacao.toLocaleString("pt-BR", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`
+  variacaoCotacaoElement.textContent = variacaoFormatada
+  variacaoCotacaoElement.classList.toggle("is-positive", variacao >= 0)
+  variacaoCotacaoElement.classList.toggle("is-negative", variacao < 0)
+
+  if (state.fromCache) {
+    atualizacaoCotacaoElement.textContent = state.updatedAt
+      ? `Cotação em cache • atualizada às ${state.updatedAt.toLocaleTimeString(
+          "pt-BR",
+          { hour: "2-digit", minute: "2-digit" },
+        )}`
+      : "Cotação em cache • atualização anterior indisponível"
+  } else {
+    atualizacaoCotacaoElement.textContent = `Atualizado às ${state.updatedAt.toLocaleTimeString(
+      "pt-BR",
+      { hour: "2-digit", minute: "2-digit" },
+    )}`
+  }
 }
 
 async function atualizarCotacaoNaTela() {
@@ -960,77 +1018,89 @@ async function atualizarCotacaoNaTela() {
     return
   }
 
+  const currency = moedaSelecionada
+  const state = getQuoteState(currency)
   if (atualizarCotacaoButton) {
     atualizarCotacaoButton.disabled = true
   }
 
   cotacaoElement.classList.add("is-loading")
   cotacaoElement.classList.remove("has-error")
-  if (!dadosCotacaoAtual) {
+  if (state.quote) {
+    renderQuote(state)
+    atualizacaoCotacaoElement.textContent = "Atualizando cotação..."
+  } else {
     valorCotacaoElement.textContent = "--"
     variacaoCotacaoElement.textContent = "Buscando dados do mercado..."
     atualizacaoCotacaoElement.textContent = "Atualizando agora"
-  } else {
-    atualizacaoCotacaoElement.textContent = "Atualizando cotação..."
   }
 
   try {
-    const dados = await buscarDadosCotacao({ atualizar: true })
-    const cotacao = Number.parseFloat(dados.bid)
-    const variacao = Number.parseFloat(dados.pctChange)
+    await buscarDadosCotacao(currency, { atualizar: true })
+    if (currency !== moedaSelecionada) return
 
-    if (!Number.isFinite(cotacao)) {
-      throw new Error("Cotação inválida.")
-    }
-
-    const variacaoFormatada = Number.isNaN(variacao)
-      ? "Variação indisponível"
-      : `${variacao >= 0 ? "▲" : "▼"} ${Math.abs(variacao).toFixed(2).replace(".", ",")}% hoje`
-
-    valorCotacaoElement.textContent = `R$ ${cotacao.toLocaleString("pt-BR", {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })}`
-    variacaoCotacaoElement.textContent = variacaoFormatada
-    variacaoCotacaoElement.classList.toggle("is-positive", variacao >= 0)
-    variacaoCotacaoElement.classList.toggle("is-negative", variacao < 0)
-    atualizacaoCotacaoElement.textContent = `Atualizado às ${cotacaoAtualizadaEm.toLocaleTimeString(
-      "pt-BR",
-      { hour: "2-digit", minute: "2-digit" },
-    )}`
-    if (cotacaoEstaEmCache) {
-      atualizacaoCotacaoElement.textContent = cotacaoAtualizadaEm
-        ? `Cotação em cache • atualizada às ${cotacaoAtualizadaEm.toLocaleTimeString(
-            "pt-BR",
-            { hour: "2-digit", minute: "2-digit" },
-          )}`
-        : "Cotação em cache • atualização anterior indisponível"
-    }
+    renderQuote(getQuoteState(currency))
     cotacaoElement.classList.remove("is-loading", "has-error")
   } catch (erro) {
+    if (currency !== moedaSelecionada) return
     console.error("❌ Erro ao atualizar cotação:", erro)
-    if (dadosCotacaoAtual && cotacaoAtualizadaEm) {
-      atualizacaoCotacaoElement.textContent =
-        `Falha na atualização. Última cotação às ${cotacaoAtualizadaEm.toLocaleTimeString(
-          "pt-BR",
-          { hour: "2-digit", minute: "2-digit" },
-        )}`
+    const lastQuote = getQuoteState(currency)
+    if (lastQuote.quote) {
+      renderQuote(lastQuote)
+      atualizacaoCotacaoElement.textContent = "Falha na atualização da cotação."
     } else {
       valorCotacaoElement.textContent = "Indisponível"
       variacaoCotacaoElement.textContent =
-        "Não foi possível consultar o mercado agora."
+        `Não foi possível consultar a cotação ${currency}/BRL agora.`
       atualizacaoCotacaoElement.textContent = "Tente novamente em instantes"
     }
     cotacaoElement.classList.remove("is-loading")
     cotacaoElement.classList.add("has-error")
   } finally {
-    if (atualizarCotacaoButton) {
+    if (currency === moedaSelecionada && atualizarCotacaoButton) {
       atualizarCotacaoButton.disabled = false
     }
   }
 }
 
-async function converterParaDolar() {
+function atualizarMoedaSelecionada() {
+  const currency = moedaSelecionada
+  const config = CURRENCIES[currency]
+  if (!config) return
+
+  if (cotacaoTitleElement) {
+    cotacaoTitleElement.textContent = config.title
+  }
+  const quotePairElement = document.querySelector("#cotacao-paridade")
+  if (quotePairElement) {
+    quotePairElement.textContent = `BRL por 1 ${currency}`
+  }
+  if (btnConverter) {
+    btnConverter.textContent = currency
+    btnConverter.setAttribute(
+      "aria-label",
+      `Converter valor em reais para ${config.object}`,
+    )
+  }
+  atualizarCotacaoNaTela()
+}
+
+function loadCurrency() {
+  if (!currencySelect) return
+
+  try {
+    const savedCurrency = localStorage.getItem(CURRENCY_STORAGE_KEY)
+    if (Object.prototype.hasOwnProperty.call(CURRENCIES, savedCurrency)) {
+      moedaSelecionada = savedCurrency
+    }
+  } catch {
+    console.warn("Não foi possível carregar a moeda salva no navegador.")
+  }
+  currencySelect.value = moedaSelecionada
+  atualizarMoedaSelecionada()
+}
+
+async function converterParaMoeda() {
   if (!btnConverter || !resultadoConversaoElement || !screen) return
 
   const valorEmReais = Number(screen.textContent.trim())
@@ -1044,31 +1114,37 @@ async function converterParaDolar() {
 
   btnConverter.disabled = true
   resultadoConversaoElement.classList.remove("is-error")
-  resultadoConversaoElement.textContent = "Consultando a cotação do dólar..."
+  resultadoConversaoElement.textContent =
+    `Consultando a cotação do ${CURRENCIES[moedaSelecionada].name}...`
 
   try {
-    const cotacao = await buscarCotacaoDolar()
-
-    if (!Number.isFinite(cotacao) || cotacao <= 0) {
+    const currency = moedaSelecionada
+    const quote = await buscarDadosCotacao(currency)
+    if (currency !== moedaSelecionada) {
       resultadoConversaoElement.textContent =
-        "Não foi possível buscar a cotação do dólar. Tente novamente."
-      resultadoConversaoElement.classList.add("is-error")
+        "A moeda foi alterada. Toque novamente para converter."
       return
     }
+    const cotacao = Number.parseFloat(quote.bid)
 
     const valorEmDolar = valorEmReais / cotacao
     const formatoBRL = new Intl.NumberFormat("pt-BR", {
       style: "currency",
       currency: "BRL",
     })
-    const formatoUSD = new Intl.NumberFormat("en-US", {
+    const formatoMoeda = new Intl.NumberFormat(CURRENCIES[currency].locale, {
       style: "currency",
-      currency: "USD",
+      currency,
     })
 
     resultadoConversaoElement.textContent =
-      `${formatoBRL.format(valorEmReais)} = ${formatoUSD.format(valorEmDolar)} ` +
-      `(cotação: ${formatoBRL.format(cotacao)} por US$ 1)`
+      `${formatoBRL.format(valorEmReais)} = ${formatoMoeda.format(valorEmDolar)} ` +
+      `(cotação: ${formatoBRL.format(cotacao)} por 1 ${currency})`
+  } catch (erro) {
+    console.error(`❌ Erro ao converter para ${moedaSelecionada}:`, erro)
+    resultadoConversaoElement.textContent =
+      `Não foi possível buscar a cotação de ${moedaSelecionada}. Tente novamente.`
+    resultadoConversaoElement.classList.add("is-error")
   } finally {
     btnConverter.disabled = false
   }
@@ -1079,14 +1155,26 @@ function init() {
   renderHistory(getHistory())
   loadNotes()
   loadMemory()
+  loadCurrency()
   updateScreen()
   bindCalculatorEvents()
 
-  if (btnConverter) {
-    btnConverter.addEventListener("click", converterParaDolar)
+  if (currencySelect) {
+    currencySelect.addEventListener("change", () => {
+      moedaSelecionada = currencySelect.value
+      try {
+        localStorage.setItem(CURRENCY_STORAGE_KEY, moedaSelecionada)
+      } catch {
+        console.warn("Não foi possível salvar a moeda no navegador.")
+      }
+      atualizarMoedaSelecionada()
+    })
   }
 
-  atualizarCotacaoNaTela()
+  if (btnConverter) {
+    btnConverter.addEventListener("click", converterParaMoeda)
+  }
+
   setInterval(atualizarCotacaoNaTela, 300000)
   registrarServiceWorker()
 }

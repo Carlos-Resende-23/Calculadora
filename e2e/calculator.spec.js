@@ -2,10 +2,12 @@ const { test, expect } = require("@playwright/test")
 
 async function mockQuote(page) {
   await page.route("https://economia.awesomeapi.com.br/**", async (route) => {
+    const pair = new URL(route.request().url()).pathname.split("/").pop()
+    const currencyPair = pair.replace("-", "")
     await route.fulfill({
       contentType: "application/json",
       body: JSON.stringify({
-        USDBRL: {
+        [currencyPair]: {
           bid: "5.00",
           pctChange: "1.25",
         },
@@ -45,6 +47,23 @@ test("converte o visor e alterna o tema", async ({ page }) => {
 
   await page.locator("#alternar-tema").click()
   await expect(page.locator("body")).toHaveAttribute("data-theme", "usa")
+})
+
+test("altera a moeda de conversão e persiste a escolha", async ({ page }) => {
+  await mockQuote(page)
+  await page.goto("/")
+
+  await page.locator("#currency-select").selectOption("GBP")
+  await expect(page.locator("#cotacao-paridade")).toHaveText("BRL por 1 GBP")
+  await expect(page.locator("#btn-converter")).toHaveText("GBP")
+
+  await clickButton(page, "7")
+  await page.locator("#btn-converter").click()
+  await expect(page.locator("#resultado-conversao")).toContainText("£")
+  await expect(page.locator("#currency-select")).toHaveValue("GBP")
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("calculator-currency")))
+    .toBe("GBP")
 })
 
 test("usa o layout mobile com uma coluna", async ({ page }) => {

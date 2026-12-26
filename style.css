@@ -170,6 +170,24 @@ button:focus-visible {
   gap: 8px;
 }
 
+.currency-selector {
+  align-items: center;
+  color: #667085;
+  display: flex;
+  font-size: 12px;
+  gap: 5px;
+}
+
+.currency-selector select {
+  background: #fff;
+  border: 1px solid rgba(35, 35, 35, 0.18);
+  border-radius: 8px;
+  color: #232323;
+  font: inherit;
+  font-weight: 700;
+  padding: 8px 6px;
+}
+
 .cotacao-kicker {
   color: #667085;
   font-size: 11px;
